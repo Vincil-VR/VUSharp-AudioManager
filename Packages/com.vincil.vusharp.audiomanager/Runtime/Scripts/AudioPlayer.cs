@@ -40,6 +40,15 @@ namespace Vincil.VUSharp.Audio
 
         private VRCTweenHandle delayCallCheckIfAudioFinishedLoopHandle;
 
+        private const float OPEN_CUTOFF_FREQUENCY = 22000f; // the filter's highest value, no audible effect
+
+        private AudioLowPassFilter lowPassFilter; // optional
+        private float unmuffledVolume = 1f;
+        private float muffleAmount = 0f;
+        private float muffleVolumeScale = 1f;
+        private float muffleCutoffFrequency = OPEN_CUTOFF_FREQUENCY;
+        private Bounds muffleClearArea;
+
         private bool isInitialized = false;
         private void Start()
         {
@@ -52,6 +61,7 @@ namespace Vincil.VUSharp.Audio
             isInitialized = true;
 
             positionConstraint = GetComponent<PositionConstraint>();
+            lowPassFilter = GetComponent<AudioLowPassFilter>();
 
             if (audioSource == null)
             {
@@ -85,6 +95,7 @@ namespace Vincil.VUSharp.Audio
         }
         internal void Play(AudioData data, Transform target, bool isLooping)
         {
+            transform.position = target.position; // the constraint only moves it later this frame
             ConstraintSource source = new ConstraintSource();
             source.sourceTransform = target;
             source.weight = 1.0f;
@@ -94,6 +105,7 @@ namespace Vincil.VUSharp.Audio
         }
         internal void PlayWithOverrides(AudioData data, Transform target, bool isLooping, bool is3d, float near, float far, float volumetricRadius)
         {
+            transform.position = target.position; // the constraint only moves it later this frame
             ConstraintSource source = new ConstraintSource();
             source.sourceTransform = target;
             source.weight = 1.0f;
@@ -163,7 +175,8 @@ namespace Vincil.VUSharp.Audio
         {
             //Debug.LogWarning("Playing audio clip");
             audioSource.clip = clip;
-            audioSource.volume = volume;
+            unmuffledVolume = volume;
+            ApplyMuffle();
             audioSource.pitch = pitch;
             audioSource.loop = isLooping;
             audioSource.Play();
@@ -173,6 +186,31 @@ namespace Vincil.VUSharp.Audio
                 delayCallCheckIfAudioFinishedLoopHandle = VRCTween.DelayedCall(this, nameof(_CheckIfAudioFinishedLoop), clip.length);
             }
         }
+
+        /// <summary>See <see cref="AudioManager.SetMuffle"/>. Kept for the sounds this player plays later.</summary>
+        internal void SetMuffle(float amount, float volumeScale, float cutoffFrequency, Bounds clearArea)
+        {
+            Initialize();
+            muffleAmount = Mathf.Clamp01(amount);
+            muffleVolumeScale = Mathf.Clamp01(volumeScale);
+            muffleCutoffFrequency = Mathf.Clamp(cutoffFrequency, 10f, OPEN_CUTOFF_FREQUENCY);
+            muffleClearArea = clearArea;
+            ApplyMuffle();
+        }
+
+        /// <summary>Sets the source's volume and filter from the current muffle. 2D sounds and sounds inside the clear area stay clear.</summary>
+        private void ApplyMuffle()
+        {
+            float amount = muffleAmount;
+            if (amount > 0f && (audioSource.spatialBlend <= 0f || muffleClearArea.Contains(transform.position))) amount = 0f;
+
+            audioSource.volume = unmuffledVolume * Mathf.Lerp(1f, muffleVolumeScale, amount);
+            if (lowPassFilter == null) return;
+            // blend the exponent, not the frequency, so the fade sounds even
+            lowPassFilter.cutoffFrequency = OPEN_CUTOFF_FREQUENCY * Mathf.Pow(muffleCutoffFrequency / OPEN_CUTOFF_FREQUENCY, amount);
+            lowPassFilter.enabled = amount > 0f;
+        }
+
         internal void ForceStop()
         {
             //Debug.LogWarning($"Force stop {audioSource.clip}");

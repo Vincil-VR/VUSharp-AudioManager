@@ -125,10 +125,20 @@ namespace Vincil.VUSharp.Audio
             return stopId;
         }
 
+        public override void SetMuffle(float amount, float volumeScale, float cutoffFrequency, Bounds clearArea)
+        {
+            _Initialize();
+            if (audioPlayers == null) return;
+            for (int i = 0; i < audioPlayers.Length; i++)
+            {
+                if (audioPlayers[i] != null) audioPlayers[i].SetMuffle(amount, volumeScale, cutoffFrequency, clearArea);
+            }
+        }
+
         public override bool StopAudio(int stopId)
         {
             int index = Array.IndexOf(audioPlayersStopId, stopId);
-            if (index == -1)
+            if (stopId >= 0 && index != -1) // idle players have stop id -1
             {
                 audioPlayers[index].ForceStop();
                 return true;
@@ -140,7 +150,7 @@ namespace Vincil.VUSharp.Audio
         {
             for (int i = 0; i < audioPlayers.Length; i++)
             {
-                if (audioPlayersUsagePriority[i] == -1)
+                if (audioPlayersUsagePriority[i] != -1)
                 {
                     audioPlayers[i].ForceStop();
                 }
@@ -161,7 +171,7 @@ namespace Vincil.VUSharp.Audio
             {
                 priorityToOverride++;
                 index = Array.IndexOf(audioPlayersUsagePriority, priorityToOverride, afterLastUsedAudioIndex);
-                if (index == -1) Array.IndexOf(audioPlayersUsagePriority, priorityToOverride);                
+                if (index == -1) index = Array.IndexOf(audioPlayersUsagePriority, priorityToOverride); // wrap around to the start
             }
 
             if(index == -1)
