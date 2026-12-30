@@ -82,45 +82,50 @@ namespace Vincil.VUSharp.Audio
 
         public override int PlayAudio(GameObject dataPrefabGameObject, Transform transformToConstrainTo, AudioPriority priority, bool isLooping = false)
         {
+            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
+            if (data == null) return -1;
             int stopId;
             AudioPlayer audioPlayer = GetNextFreeAudioPlayer(priority, out stopId);
-            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
             audioPlayer.Play(data, transformToConstrainTo, isLooping);
             return stopId;
         }
 
         public override int PlayAudio(GameObject dataPrefabGameObject, Vector3 position, AudioPriority priority, bool isLooping = false)
         {
+            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
+            if (data == null) return -1;
             int stopId;
             AudioPlayer audioPlayer = GetNextFreeAudioPlayer(priority, out stopId);
-            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
             audioPlayer.Play(data, position, isLooping);
             return stopId;
         }
 
         public override int PlayAudioWithVolumeAndPitch(GameObject dataPrefabGameObject, Vector3 position, AudioPriority priority, float volumeScale, float pitchScale, bool isLooping = false)
         {
+            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
+            if (data == null) return -1;
             int stopId;
             AudioPlayer audioPlayer = GetNextFreeAudioPlayer(priority, out stopId);
-            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
             audioPlayer.PlayWithVolumeAndPitch(data, position, isLooping, volumeScale, pitchScale);
             return stopId;
         }
 
         public override int PlayAudioWithOverrides(GameObject dataPrefabGameObject, Transform transformToConstrainTo, AudioPriority priority, bool isLooping, bool is3d, float near = 0, float far = 0, float volumetricRadius = 0)
         {
+            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
+            if (data == null) return -1;
             int stopId;
             AudioPlayer audioPlayer = GetNextFreeAudioPlayer(priority, out stopId);
-            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
             audioPlayer.PlayWithOverrides(data, transformToConstrainTo, isLooping, is3d, near, far, volumetricRadius);
             return stopId;
         }
 
         public override int PlayAudioWithOverrides(GameObject dataPrefabGameObject, Vector3 position, AudioPriority priority, bool isLooping, bool is3d, float near = 0, float far = 0, float volumetricRadius = 0)
         {
+            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
+            if (data == null) return -1;
             int stopId;
             AudioPlayer audioPlayer = GetNextFreeAudioPlayer(priority, out stopId);
-            AudioData data = GetOrCreateAudioDataInstance(dataPrefabGameObject);
             audioPlayer.PlayWithOverrides(data, position, isLooping, is3d, near, far, volumetricRadius);
             return stopId;
         }
@@ -197,8 +202,17 @@ namespace Vincil.VUSharp.Audio
             return audioPlayers[index];
         }
 
+        /// <summary>
+        /// Returns null if the object isn't an AudioData prefab. That can happen in uploaded worlds only: a prefab's reference to another prefab
+        /// can resolve to the wrong object there.
+        /// </summary>
         private AudioData GetOrCreateAudioDataInstance(GameObject audioDataPrefab)
         {
+            if (audioDataPrefab == null)
+            {
+                Debug.LogError("Tried to play a sound without an AudioData prefab!", this);
+                return null;
+            }
             if (cachedAudioData.TryGetValue(audioDataPrefab.name, TokenType.Reference, out DataToken token))
             {
                 return (AudioData)token.Reference;
@@ -207,6 +221,12 @@ namespace Vincil.VUSharp.Audio
             {
                 GameObject audioDataGO = Instantiate(audioDataPrefab, transform);
                 AudioData audioData = audioDataGO.GetComponent<AudioData>();
+                if (audioData == null)
+                {
+                    Debug.LogError($"Can't play {audioDataPrefab.name} as a sound: it has no AudioData. Check the reference of whatever plays it.", this);
+                    Destroy(audioDataGO);
+                    return null;
+                }
                 cachedAudioData.SetValue(audioDataPrefab.name, new DataToken(audioData));
                 return audioData;
             }
